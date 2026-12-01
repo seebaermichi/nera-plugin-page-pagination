@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-01
+
+For a site whose pages are ordered by `pagination_order` with numbers, or by dates written as `2026-10-01` or as a full timestamp, and whose file names are lowercase letters, digits and hyphens, no action is needed on upgrade: the links are the same as in 2.4.0, the markup the template renders is the same, and a template published before keeps working unchanged. These cases need a look, each described below:
+
+-   pages ordered by a date in another form (`1.10.2026`, `October 1, 2026`, `2026/10/01`, a number), or by a time without an offset on a build machine that does not run in UTC (under Changed),
+-   pages that carry `createdAt` next to `date`, or a `datePublished` or `published` (under Changed),
+-   pages that tie on order and date, or use text as `pagination_order`, with capitals, underscores or non-ASCII letters in the text or the file names (under Changed),
+-   a build whose config folder is not `config/` (under Added),
+-   an `order_property` that is no text, or has spaces around it (under Added and Changed).
+
+### Added
+
+-   `config/page-pagination.yaml` is read from the config folder as Nera passes it to the plugin (`app.folders.config`), `config/` by default. The plugin used to read `config/` only. In a build whose config folder is another one, a `page-pagination.yaml` left in `config/` is no longer found: the default `pagination_order` applies, without a warning, as for a site that has no such file. Move the file into the config folder the build uses.
+-   Config checks: an unknown key (`order:`, also a name every JavaScript object inherits such as `constructor:`), an `order_property` that is no text (`5`, `true`, a list, a mapping) or an empty or blank string, and a file whose top level is no mapping each print a warning naming `config/page-pagination.yaml`, and the default `pagination_order` applies. Before, all of this was silent, and a number or a list was used as the frontmatter key as it stood (`order_property: 5` read the key `5`, `order_property: [weight]` read `weight`); such a site is now ordered by `pagination_order` until the value is written as text. To leave the key unset without a warning, remove it or leave its value empty (`order_property:`).
+-   Pages are ordered by `date`, `datePublished` or `published` from the frontmatter, the first of them that holds a date, before `createdAt`. These are the keys the feed, sitemap and structured-data plugins read. See Changed for what that moves.
+-   A date the plugin cannot read prints a warning that names the page, the key and the value, once per page and only when the date is needed to order that page:
+
+    ```text
+    ⚠️ plugin-page-pagination: /blog/post.html: ignoring date "1.10.2026", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z
+    ```
+
+### Changed
+
+-   **Dates are read the same way on every machine.** A date is `YYYY-MM-DD`, optionally with a time (`2026-10-01 09:30`, `2026-10-01T09:30:00+02:00`), or a date Nera has already parsed from unquoted YAML. A time without an offset is UTC; it used to be the local time of the build machine, so two machines could order the same pages differently. On a machine that runs in UTC nothing moves; elsewhere a page with an offset-less time can change places with a page whose date names an offset or comes from the file's creation time.
+-   **Other date forms are no date any more.** 2.4.0 read dates with JavaScript's `Date`, which also takes `October 1, 2026`, `2026/10/01`, `2026-1-5`, a number of milliseconds, reads `1.10.2026` as January 10, and rolls a day that does not exist over (`"2026-02-30"` became March 2). Such a value is now skipped with the warning above. When no other key of the page holds a date, the page is ordered after all dated pages of its directory, by file name; before, it stood at the place its date gave it. Write the date as `2026-10-01` to get the old place back.
+-   **`date`, `datePublished` and `published` come before `createdAt`.** 2.4.0 ordered by `createdAt` alone, which Nera fills from `createdAt` in the frontmatter, else from `date`, else from the file's creation time. For a page with only `date`, or with neither, nothing changes. A page with both `createdAt` and `date` in its frontmatter was ordered by `createdAt` and is now ordered by `date`. A page with `datePublished` or `published` and no `date` was ordered by `createdAt` (the file's creation time unless the frontmatter sets it) and is now ordered by that key.
+-   **Text is compared by character code**, the same on every machine, no longer by the locale-aware comparison of the machine that builds. This is the order of pages that tie on `pagination_order` and date (by `href`) and of text values of `pagination_order`. For lowercase ASCII letters, digits, hyphens and dots the order is the same as before. It differs for capitals (`Zebra.html` now sorts before `apple.html`, `pagination_order: Zed` before `alpha`), underscores (`a-b.html` now before `a_b.html`) and non-ASCII letters (`ärger` now after `zebra`). If the new order is not the one you want, give the pages a numeric `pagination_order`.
+-   The `order_property` is trimmed: `order_property: " weight "` reads the key `weight` (it read a key with the spaces, which no page has).
+-   Warnings are new in this release (2.4.0 printed none); they go through the shared Nera logger and start with `⚠️ plugin-page-pagination:`.
+-   Requires Node.js 22.12.0 or later (`engines` was `>=20.0.0`). This documents the real floor: `@nera-static/core`, which the plugin runs in, requires it since 4.17.0. `@nera-static/plugin-utils` is `^1.10.0` (was `^1.2.0`).
+-   The shipped `config/page-pagination.yaml` lists `order_property: pagination_order`, the default, with comments, like every Nera plugin's config file. Since 2.3.1 the key stood commented out. `nera add` copies the file into a site that has none; the value is the default, so nothing changes for that site.
+-   The view is indented with 4 spaces like every other Nera template (was 2). What it renders is byte for byte the same, so a site that published the template before has nothing to pick up.
+-   The package entry exports only the hook `getMetaData`; the logic lives in `src/`. The hook takes its argument as `{ app, pagesData }` like every Nera plugin: called with `pagesData` that is no list it still returns an empty list, called with `null` it now throws a `TypeError` (it returned an empty list). Nera always passes the object.
+-   `npx nera-page-pagination` publishes every file under `views/`: the same one file as before, with the same messages.
+-   README follows the outline every Nera plugin README uses: installation with `nera add page-pagination`, a key table under Configuration, sections on the order and on dates, a Warnings section, no Author and Links sections.
+-   `package.json`: the generic keywords `plugin` and `static-site` are gone; the description is reworded.
+-   This file: the entries of 2.0.0 to 2.3.1 use the Keep a Changelog groups only (their wording is kept), and 2.0.0 carries the date npm published it on.
+-   Internal: the tests use `@nera-static/test-utils` and build a site through `@nera-static/core`, the publish command is tested in a temporary Nera project with `--force` instead of a folder inside the repo, and `npm run lint` runs `nera-stan`. `npm test` now runs the suite once; `npm run test:watch` watches.
+
+### Fixed
+
+-   The order of the previous and next links no longer depends on the time zone of the machine that builds (see Changed).
+-   A page without an `href`, and a page whose `layout` is no text, is left out of the chain like a page without a `layout`: Nera does not render it. It was linked, with an empty `href` in the first case.
+-   A key another plugin put next to `content` and `meta` on a page object is kept. The hook returned `content` and `meta` only.
+-   A page object without `meta` gets a `meta` with an empty `pagePagination` instead of ending the build with a `TypeError`. Nera gives every page it reads a `meta`; a page object built by another plugin may lack one.
+
 ## [2.4.0] - 2026-10-13
 
 ### Added
@@ -59,7 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     stack pages. Layout-less pages are now excluded from the chain in both
     directions
 
-### Documentation
+### Changed
 
 -   **fixed a broken include.** The absolute form was documented as
     `include /views/vendor/…`; root-absolute includes are resolved relative to
@@ -86,9 +132,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 -   Development section uses `npx vitest run`; `npm test` is watch mode
 -   stated that BEM class names are a public contract, and added a
     `🤝 Contributing` section linking to the Nera contributing guide
-
-### Changed
-
 -   the packaged `config/page-pagination.yaml` ships its one key **commented
     out**. It only restated the built-in default, so nothing changes; commenting
     it out means a copied config cannot silently pin the value
@@ -116,7 +159,6 @@ diff first if you have customised it.
 
 -   raised minimum Node from 18 to 20; Node 18 reached end-of-life on
     2025-04-30 and the dev toolchain requires Node 20+
-
 
 ## [2.2.0] - 2026-07-20
 
@@ -153,9 +195,6 @@ diff first if you have customised it.
 -   configuration is read inside `getMetaData` rather than at module load, so
     edits to `config/page-pagination.yaml` take effect without a restart
 -   `@nera-static/plugin-utils` range raised to `^1.2.0`, where `force` lands
-
-### Documentation
-
 -   documented the full ordering rules, including that ordered and unordered
     pages can be mixed safely and that `0` is a valid order
 -   the include example uses the layout-relative form, which works on every
@@ -183,9 +222,6 @@ diff first if you have customised it.
     -   `.page-pagination__link` (pagination links)
     -   `.page-pagination__link--previous` (previous page link)
     -   `.page-pagination__link--next` (next page link)
-
-### Technical Details
-
 -   Maintains stable API with `getMetaData()` function
 -   Full compatibility with Nera v4.1.0 plugin system
 -   Zero breaking changes from previous version
@@ -194,7 +230,7 @@ diff first if you have customised it.
 -   Sequential navigation within directory structures
 -   Configurable ordering via `pagination_order` property
 
-## [2.0.0] - 2024-07-19
+## [2.0.0] - 2025-07-19
 
 ### Added
 
@@ -205,17 +241,11 @@ diff first if you have customised it.
 -   Built-in Pug template with clean markup
 -   Template publishing system
 -   Comprehensive test coverage
-
-### Features
-
 -   Sequential navigation between sibling pages
 -   Directory-based page grouping
 -   Configurable ordering system
 -   Simple previous/next link generation
 -   Integration with @nera-static/plugin-utils
-
-### Dependencies
-
 -   Node.js >=18 support
 -   ES modules architecture
 -   Modern development tooling (Vitest, ESLint, Husky)

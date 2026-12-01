@@ -85,7 +85,7 @@ export function bySiblingOrder(orderProperty, { warn } = {}) {
 }
 
 // A neighbour as the template renders it, `false` at either end of the chain.
-const link = (page) => (page ? { href: page.meta.href, name: page.meta.title } : false)
+const neighbour = (page) => (page ? { href: page.meta.href, name: page.meta.title } : false)
 
 /**
  * Every page with its `meta.pagePagination`: `{ previous, next }`, each the
@@ -105,7 +105,7 @@ export function addPagePagination(pagesData, config, { warn } = {}) {
 
     for (const siblings of Map.groupBy(rendered, (page) => page.meta.dirname).values()) {
         siblings.sort(compare).forEach((page, index, chain) => {
-            neighbours.set(page, { previous: link(chain[index - 1]), next: link(chain[index + 1]) })
+            neighbours.set(page, { previous: neighbour(chain[index - 1]), next: neighbour(chain[index + 1]) })
         })
     }
 

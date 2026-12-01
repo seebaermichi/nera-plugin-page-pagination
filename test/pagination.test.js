@@ -336,6 +336,20 @@ describe('sibling ordering', () => {
         ])
     })
 
+    // Core renders a page only when `layout` names a template.
+    it('leaves a page whose layout is no text out of the chain', () => {
+        const pages = [dated('first', 1), dated('odd', 2, undefined, { layout: true }), dated('blank', 3, undefined, { layout: ' ' })]
+
+        expect(order(pages).titles).toEqual(['first'])
+    })
+
+    it('gives a page object without meta an empty pagination instead of throwing', () => {
+        const [first, bare] = addPagePagination([dated('first', 1), { content: 'x' }], CONFIG)
+
+        expect(first.meta.pagePagination).toEqual({ previous: false, next: false })
+        expect(bare).toEqual({ content: 'x', meta: { pagePagination: { previous: false, next: false } } })
+    })
+
     it('orders by the configured frontmatter key', () => {
         const pages = [
             doc('second', { weight: 2, pagination_order: 1, createdAt: '2024-01-01' }),

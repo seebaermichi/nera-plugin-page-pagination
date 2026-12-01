@@ -3,88 +3,50 @@
 [![Test](https://github.com/seebaermichi/nera-plugin-page-pagination/actions/workflows/test.yml/badge.svg)](https://github.com/seebaermichi/nera-plugin-page-pagination/actions/workflows/test.yml)
 [![npm version](https://img.shields.io/npm/v/@nera-static/plugin-page-pagination)](https://www.npmjs.com/package/@nera-static/plugin-page-pagination)
 
-A plugin for the [Nera](https://github.com/seebaermichi/nera) static site generator that creates previous/next navigation between sibling pages. Perfect for documentation sites, tutorials, or any sequential content that needs pagination-style navigation.
+A plugin for the [Nera](https://github.com/seebaermichi/nera) static site generator that links each page to the previous and the next page of its directory. It ships a Pug template that renders the two links. Made for documentation, tutorials, blog posts and any other content read in sequence.
 
 📖 **Documentation:** [nera.js.org](https://nera.js.org)
 
 ## ✨ Features
 
-- Automatically generates previous/next links based on sibling pages
-- Supports custom sorting via `pagination_order` (or custom property)
-- Falls back to creation date when no order is specified
-- Configurable sorting property via `config/page-pagination.yaml`
-- Deterministic ordering — the result never depends on the order files happen
-  to be read from disk
-- Includes a ready-to-use Pug template
-- Lightweight and easy to integrate
-- Works on Nera v4.1.0+ (see [Compatibility](#-compatibility))
+-   A previous and a next link on every page, between the pages of the same directory
+-   The order from an optional `pagination_order` in the frontmatter, else from the pages' dates
+-   The frontmatter key for the order can be renamed
+-   The same order on every machine: it depends neither on the order files are read from disk nor on the time zone or language of the machine that builds
+-   Pages without a `layout`, which Nera never writes, are left out
+-   The data in every template as `meta.pagePagination`
+-   A ready-made Pug template with a named `<nav>`
+-   A date that cannot be read prints a warning; the build goes on
+-   Static output, no script in the browser
 
 ## 🚀 Installation
 
-Install the plugin in your Nera project:
+```bash
+nera add page-pagination
+```
+
+`nera add` installs the package, copies `config/page-pagination.yaml` into your site when it has none, and publishes the template (see [Template Publishing](#️-template-publishing)). By hand:
 
 ```bash
 npm install @nera-static/plugin-page-pagination
+npx nera-page-pagination
 ```
 
-Nera will automatically detect the plugin and inject pagination metadata during the build.
-
-## ⚙️ Configuration
-
-Customize the order property by creating `config/page-pagination.yaml`:
-
-```yaml
-order_property: custom_order
-```
-
-This tells the plugin to use `custom_order` instead of `pagination_order`.
-
-### Example with custom property
-
-```yaml
----
-title: Chapter 1
-custom_order: 100
----
-```
-
-```yaml
----
-title: Chapter 2
-custom_order: 200
----
-```
+Nera detects the plugin and applies it during `nera build`. The config file is optional: without it the default under [Configuration](#️-configuration) applies, and the copied file holds exactly that.
 
 ## 🧩 Usage
 
-### Automatic sibling pagination
+Include the published template in your layout:
 
-Pages in the same directory are linked in order:
+```pug
+include /vendor/plugin-page-pagination/page-pagination
+```
 
-1. Pages with a **`pagination_order`**, sorted by that value
-2. Then pages without one, sorted by **creation date**
-3. Ties are broken by `href`, so the result never depends on the order files
-   happen to be read from disk
+Every page now links to the page before and the page after it in its directory (see [Generated Output](#-generated-output)). The link text is each page's `title`.
 
-Mixing the two is safe: every page that defines `pagination_order` comes before
-every page that does not. `pagination_order: 0` is a valid value and sorts
-first — it is not treated as "unset".
+The path with a leading `/` works from every template (Nera v4.3.0 or later). A relative path is relative to the **including file**: from `theme/views/layouts/layout.pug` it is `include ../vendor/plugin-page-pagination/page-pagination`.
 
-`pagination_order` is normally a number, and numeric values — including numeric
-strings such as `'10'` — are compared as numbers, so `2` sorts before `10`. A
-non-numeric value (`pagination_order: intro`) is compared as text instead, which
-is deterministic but sorts `10` before `2`. Do not mix the two styles in one
-directory unless you have checked the result.
-
-### Pages without a `layout` are excluded
-
-Nera writes a page to `public/` only if its frontmatter has a `layout`, so a
-page without one is never rendered. Such pages are left out of the pagination
-chain entirely — they neither appear as a previous/next target nor receive
-pagination of their own. This matters if you use
-[`@nera-static/plugin-stacks`](https://github.com/seebaermichi/nera-plugin-stacks),
-which recommends omitting `layout` on stack pages: those stacks will not show up
-as phantom links in a sibling page's navigation.
+To set the order, give the pages a `pagination_order` (see [Order of the pages](#order-of-the-pages)):
 
 ```yaml
 ---
@@ -93,72 +55,76 @@ pagination_order: 1
 ---
 ```
 
+## ⚙️ Configuration
+
+`config/page-pagination.yaml` in your site. The file and its one key are optional.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `order_property` | `pagination_order` | The frontmatter key that orders the pages of a directory. |
+
+With `order_property: weight` the plugin reads `weight` instead of `pagination_order` from every page.
+
+A key the plugin does not know and an `order_property` that is no text (a number, a list, an empty string) are ignored with a [warning](#️-warnings), and the default applies. To leave the key unset without a warning, remove it or leave its value empty (`order_property:`). The file is looked up in the config folder as Nera passes it to the plugin (`app.folders.config`), `config/` by default, and only there: when a build uses another config folder, a `page-pagination.yaml` in `config/` is not read.
+
+The file the package ships, and `nera add` copies:
+
 ```yaml
----
-title: Advanced Topics
-pagination_order: 2
----
+# Default configuration for @nera-static/plugin-page-pagination.
+#
+# This file is documentation and a starting point. The plugin reads
+# config/page-pagination.yaml from YOUR project root, not from this package:
+# copy this file there and edit it. The key is optional; the value below is
+# the default.
+
+# Frontmatter key that orders the pages of a directory. Pages that set it
+# come first, by its value; the others follow by date.
+order_property: pagination_order
 ```
 
-Result:
+## Order of the pages
 
-- "Getting Started" → Next: "Advanced Topics"
-- "Advanced Topics" → Previous: "Getting Started"
+Pages in the same directory are linked in this order:
 
-### Directory-based grouping
+1.  Pages with a **`pagination_order`** come first, ordered by its value.
+2.  Pages without one follow, the **oldest first** (see [Dates](#dates)). Pages with the same `pagination_order` are ordered by date too.
+3.  Pages without a date the plugin can read come after the dated ones.
+4.  What is still equal is ordered by `href`, so by file name.
 
-Only pages within the same directory are linked:
+The order is the same on every machine and for every order in which the files are read from disk.
+
+`pagination_order: 0` is an order and sorts first; only a missing or empty key counts as "none". Mixing is safe: every page with a `pagination_order` comes before every page without one.
+
+`pagination_order` is normally a number. Numbers and numeric text such as `'10'` compare as numbers, so `2` sorts before `10`. When one of two values is no number (`pagination_order: intro`), the two compare as text, which sorts `10` before `2`. Do not mix the two styles in one directory unless you have checked the result.
+
+Text values and the `href` compare character by character by their code: digits before capitals, capitals before lowercase letters, `-` before `_`, and letters such as `ü` after `z`. Lowercase letters, digits and hyphens sort as you expect.
+
+Only pages in the same directory are linked:
 
 ```
 pages/
 ├── docs/
-│   ├── intro.md
+│   ├── intro.md      ← linked with start.md
 │   └── start.md
 └── blog/
-    └── post.md
+    └── post.md       ← alone, no links
 ```
 
-### Template integration
+## Dates
 
-`meta.pagePagination` is added to each page:
+The date a page is ordered by is the first of these frontmatter keys that holds a date: `date`, `datePublished`, `published`. A page with none of them is ordered by `createdAt`, which Nera sets itself: from `createdAt` in the frontmatter, else from the time the file was created. That time is the same for every file in a fresh checkout, such as a CI build, so give pages a `date` when their order matters and they have no `pagination_order`.
 
-```javascript
-{
-  previous: { href: "/docs/intro.html", name: "Introduction" },
-  next: { href: "/docs/advanced.html", name: "Advanced Topics" }
-}
-```
+Write a date as `2026-10-01`, or with a time as `2026-10-01 09:30` or `2026-10-01T09:30:00+02:00`. A time without an offset is read as UTC. Any other form (`1.10.2026`, `October 1, 2026`, `2026/10/01`), a number and a day that does not exist (`2026-02-30` in quotes) are no date: the page is ordered as one without a date, and the build prints a [warning](#️-warnings) when that date would have decided the order.
 
-`name` is the sibling's `title` from its frontmatter. A page without a `title`
-produces a link with no text, so give every paginated page one.
+## Pages without a `layout`
 
-**A missing neighbour is `false`, not an absent key.** The first page in a
-directory gets `{ previous: false, next: { … } }` and the last gets
-`{ previous: { … }, next: false }`. Test for truthiness — a check like
-`meta.pagePagination.previous !== undefined` is always true.
+Nera writes a page to `public/` only if its frontmatter has a `layout`. A page without one, and a page without an `href`, is left out of the chain: it is nobody's previous or next page, and its own `meta.pagePagination` holds `false` twice. This matters with [`@nera-static/plugin-stacks`](https://github.com/seebaermichi/nera-plugin-stacks), which recommends stack pages without a `layout`: they do not show up as links that lead nowhere.
 
-Use in Pug:
+## Pages generated by other plugins
 
-```pug
-if meta.pagePagination.previous
-  a.previous(href=meta.pagePagination.previous.href)
-    | ← #{meta.pagePagination.previous.name}
+Some plugins **create** pages, such as `@nera-static/plugin-tags` with its tag overview pages. Plugins run in the order `start:` → alphabetical → `end:`, so by default this plugin runs before `plugin-tags`, and the pages created later have **no `meta.pagePagination` at all**: not an empty one, no key.
 
-if meta.pagePagination.next
-  a.next(href=meta.pagePagination.next.href)
-    | #{meta.pagePagination.next.name} →
-```
-
-### Pages generated by other plugins
-
-`meta.pagePagination` is written only onto the pages that exist when this plugin
-runs. Plugins are applied in the order `start:` → alphabetical → `end:`, so a
-plugin that *creates* pages and sorts after `plugin-page-pagination` —
-`@nera-static/plugin-tags`, which builds its tag overview pages, is the common
-case — produces pages on which the key is **absent entirely**.
-
-To paginate those pages too, run this plugin last via
-`config/plugin-order.yaml`:
+To link those pages too, run this plugin last. In your site's `config/plugin-order.yaml`:
 
 ```yaml
 plugin-order:
@@ -166,84 +132,42 @@ plugin-order:
           - plugin-page-pagination
 ```
 
-Each tag overview page then gets a previous/next chain across the others in
-`/tags/`. Whether you want that is your call; without the entry those pages
-simply render no pagination.
+Each tag overview page then links to the others in `/tags/`. Whether you want that is your call; without the entry those pages render no links.
 
-If you write your own markup instead of using the shipped template, **guard the
-key** — it is absent, not empty, so `meta.pagePagination.previous` on a
-generated page throws and takes the whole build down. The shipped template does
-this for you:
+**Guard your own markup either way.** A missing `meta.pagePagination` is `undefined`, so reading `.previous` off it throws and the whole build fails. The shipped template guards. If you write your own:
 
 ```pug
 - var pagePagination = (typeof meta !== 'undefined' && meta && meta.pagePagination) || {}
 
 if pagePagination.previous
-  a.previous(href=pagePagination.previous.href) #{ pagePagination.previous.name }
+    a.previous(href=pagePagination.previous.href) #{ pagePagination.previous.name }
 ```
 
 ## 🛠️ Template Publishing
-
-Use the default template provided by the plugin:
 
 ```bash
 npx nera-page-pagination
 ```
 
-This copies the template to:
+copies one file:
 
 ```
 theme/views/vendor/plugin-page-pagination/page-pagination.pug
 ```
 
-That is the path on a site scaffolded with `nera new`, whose views live in
-`theme/views/`. On an older site that renders from root `views/`, drop the
-`theme/` prefix — the command picks the right destination automatically.
+The destination is **theme-aware**: with a `theme/` folder (what `nera new` scaffolds) it is under `theme/views/`, and on an older site without one it is the root `views/vendor/plugin-page-pagination/`.
 
-Publishing skips when the **destination directory**
-`…/vendor/plugin-page-pagination/` already exists — the check is on the
-directory, not on each file. Re-running therefore never discards your edits, but
-it also copies nothing at all: if you delete a published template and re-run the
-command, the file is **not** restored and the command still exits `0`.
+Publishing **skips** when `…/vendor/plugin-page-pagination/` already exists, so your edits are never overwritten, and so **upgrading the plugin never updates your published template**. The check is on the folder, not on the file: a template you deleted is not restored, and the command still exits 0. To pull in the current one, discarding your changes to it:
 
-> **`--force` is what delivers a template update.** When a release changes the
-> shipped template, upgrading the package does not change the copy under
-> `theme/views/vendor/`. Your site keeps the old template silently — the upgrade is
-> clean and the new behaviour simply never appears. Re-publish to pick it up:
->
-> ```bash
-> npx nera-page-pagination --force
-> ```
->
-> This discards any local edits to the published template, so diff first if you
-> have customised it.
-
-Include it in your layout:
-
-```pug
-include ../vendor/plugin-page-pagination/page-pagination
+```bash
+npx nera-page-pagination --force
 ```
 
-The path is relative to the **including file**, so from the shell layout
-`theme/views/layouts/layout.pug` (or a page template in `theme/views/pages/`)
-this resolves to `theme/views/vendor/…`. Adjust the number of `../` segments to
-match your layout's depth; a bare `vendor/…` would resolve to
-`theme/views/layouts/vendor/…` and fail.
-
-On Nera 4.3.0 and later you can use the location-independent root-absolute form
-instead, which is resolved relative to the views folder and so works from any
-depth:
-
-```pug
-include /vendor/plugin-page-pagination/page-pagination
-```
-
-Note there is no `theme/` or `views/` segment in it — `include /views/vendor/…`
-looks for `theme/views/views/vendor/…` and fails.
+> **Published before v2.3.1?** That template ends the build on a page without `meta.pagePagination`, and only `--force` replaces it. Published before v2.4.0, your copy has no `aria-label` on its `<nav>`.
 
 ## 🎨 Styling
 
-The plugin uses BEM CSS methodology:
+The class names follow BEM:
 
 ```css
 .page-pagination { }
@@ -252,106 +176,78 @@ The plugin uses BEM CSS methodology:
 .page-pagination__link--next { }
 ```
 
-Customize these classes in your CSS.
+These class names are a **public contract**. You style them from your own stylesheet, so renaming one is a breaking change and ships as a major version.
 
-> **These class names are a public contract.** You hold your own copy of the
-> template under `theme/views/vendor/plugin-page-pagination/` and style it from your
-> own CSS, so renaming a class here is a **breaking change** and only ships in a
-> major release.
+A page without neighbours still gets the `<nav>`, empty. If you give the block a border, padding or margin, hide that case with `.page-pagination:empty`.
 
 ## 📊 Generated Output
 
-The plugin injects pagination metadata into `meta.pagePagination`; the shipped
-template renders it as a `<nav>` block. Rendered by Nera from the templates in
-this package:
+Every page the plugin sees gets `meta.pagePagination`, always with both keys:
+
+```js
+meta.pagePagination = {
+    previous: { href: '/docs/intro.html', name: 'Introduction' },
+    next: { href: '/docs/advanced.html', name: 'Advanced Topics' },
+}
+```
+
+`name` is the neighbour's `title`; a page without a title gives a link without text, so give every page one. **A missing neighbour is `false`, not an absent key:** the first page of a directory has `previous: false`, the last one `next: false`. Test for truthiness; `meta.pagePagination.previous !== undefined` is always true.
+
+The shipped template renders (line breaks added for reading):
 
 ```html
-<!-- first page in the directory: next only -->
-<nav class="page-pagination" aria-label="Pagination"><a class="page-pagination__link page-pagination__link--next" href="/docs/page2.html">Page 2</a></nav>
+<!-- a page in the middle -->
+<nav class="page-pagination" aria-label="Pagination">
+    <a class="page-pagination__link page-pagination__link--previous" href="/docs/page1.html">Page 1</a>
+    <a class="page-pagination__link page-pagination__link--next" href="/docs/page3.html">Page 3</a>
+</nav>
 
-<!-- middle page: both links -->
-<nav class="page-pagination" aria-label="Pagination"><a class="page-pagination__link page-pagination__link--previous" href="/docs/page1.html">Page 1</a><a class="page-pagination__link page-pagination__link--next" href="/docs/page3.html">Page 3</a></nav>
+<!-- the first page: next only; the last page: previous only -->
+<nav class="page-pagination" aria-label="Pagination">
+    <a class="page-pagination__link page-pagination__link--next" href="/docs/page2.html">Page 2</a>
+</nav>
 
-<!-- last page: previous only -->
-<nav class="page-pagination" aria-label="Pagination"><a class="page-pagination__link page-pagination__link--previous" href="/docs/page2.html">Page 2</a></nav>
-
-<!-- page with no siblings: the nav element is still emitted, empty -->
+<!-- a page without neighbours, or without meta.pagePagination -->
 <nav class="page-pagination" aria-label="Pagination"></nav>
 ```
 
-The `<nav>` is named for screen readers with `aria-label`, so it stays
-distinguishable from your main menu (and `nera check` reports no
-`a11y-nav-name`). The label is the translation key `Pagination`: add it under
-`translations.<lang>` in `config/app.yaml` to translate it, e.g.
-`Pagination: Seitennavigation`.
+The `<nav>` is named with `aria-label`, so it stays distinct from your main menu for screen readers (and `nera check` reports no `a11y-nav-name`). The label is the translation key `Pagination`; translate it under `translations.<lang>` in `config/app.yaml`, for example `Pagination: Seitennavigation`.
 
-The empty `<nav>` in the last case is worth knowing about if you style the block
-with borders, padding or margins — use `.page-pagination:empty` to hide it.
+## ⚠️ Warnings
 
-If you write your own markup instead, `meta.pagePagination` is the only data the
-plugin provides; see [Template integration](#template-integration).
+Each problem prints one line and the build goes on:
+
+```text
+⚠️ plugin-page-pagination: /blog/post.html: ignoring date "1.10.2026", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z
+⚠️ plugin-page-pagination: /blog/post.html: ignoring createdAt "soon", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z
+⚠️ plugin-page-pagination: config/page-pagination.yaml: invalid order_property 5, using "pagination_order"
+⚠️ plugin-page-pagination: config/page-pagination.yaml: ignoring unknown key "order"
+⚠️ plugin-page-pagination: config/page-pagination.yaml: expected a mapping at the top level, using defaults
+```
+
+The first two name the page whose frontmatter holds the date. They appear once per page, and only when the plugin needs that page's date to order it: a page alone in its directory, or one whose `pagination_order` no other page of the directory shares, does not warn. The page is then ordered after the dated ones. A `config/page-pagination.yaml` that is no valid YAML stops the build with the parser's message.
+
+## 🧩 Compatibility
+
+-   **Nera**: v4.1.0 or later (the engine is `@nera-static/core` since 4.9; before that it was the cloned generator). The plugin uses nothing above the 4.x line. `config/plugin-order.yaml`, for [running the plugin last](#pages-generated-by-other-plugins), is read from v4.2.0; the root-absolute `include /vendor/…` needs v4.3.0 or later; the `theme/` folder layout of the examples, what `nera new` scaffolds, needs v4.6.0 or later.
+-   **Node.js**: 22.12.0 or later, whichever Nera version runs the plugin. `@nera-static/core` declares the same floor since 4.17.0; an older core also accepts an older Node, this plugin does not.
+-   **`@nera-static/plugin-utils`**: `^1.10.0`, which brings the shared config reader, logger, dates and sort order.
+-   **Plugin API**: `getMetaData()` writes `meta.pagePagination` to every page.
 
 ## 🧪 Development
 
 ```bash
 npm install
-npx vitest run
+npm test
 npm run lint
 ```
 
-`npm test` starts Vitest in **watch mode** and does not exit; use
-`npx vitest run` for a single pass.
-
-Tests use [Vitest](https://vitest.dev) and cover:
-
-- Sibling page detection and grouping
-- Sorting by order property and fallback
-- Previous/next link generation
-- Edge cases (first page, last page, layout-less siblings)
-- Ordering determinism across every input permutation
-- Template rendering, including pages where `meta.pagePagination` is absent
+`npm test` runs the suite once, `npm run test:watch` in watch mode. `npm run lint` runs [`nera-stan`](https://www.npmjs.com/package/@nera-static/stan), the Nera style check. The tests cover the config, the order of the pages for every order of the input and in several time zones, the dates, the hook, the template (rendered with Pug), the publish command and a throwaway site built with the real `@nera-static/core` in a temp directory.
 
 ## 🤝 Contributing
 
-Issues and pull requests are welcome. See the
-[Nera contributing guide](https://github.com/seebaermichi/nera/blob/main/CONTRIBUTING.md)
-for plugin development, the hook contract, and local setup.
-
-For this repo specifically:
-
-- `npx vitest run` and `npm run lint` must pass (`npm test` is watch mode).
-- Bump the version and update `CHANGELOG.md` **in the same commit** as the change.
-- Template markup and BEM class names are a **public contract** — users style
-  them from their own CSS, so changing one is a **major** bump.
-- Releases publish from CI on a pushed `v*` tag. Never run `npm publish`.
-
-## 🧑‍💻 Author
-
-Michael Becker  
-[https://github.com/seebaermichi](https://github.com/seebaermichi)
-
-## 🔗 Links
-
-- [Plugin Repository](https://github.com/seebaermichi/nera-plugin-page-pagination)
-- [NPM Package](https://www.npmjs.com/package/@nera-static/plugin-page-pagination)
-- [Nera Website](https://nera.js.org)
-- [Nera Static Site Generator](https://github.com/seebaermichi/nera)
-
-## 🧩 Compatibility
-
-- **Nera**: v4.1.0+ — this is the baseline 4.x floor, not a feature
-  requirement; the plugin uses no generator feature above it. The optional
-  `config/plugin-order.yaml` entry described under
-  [Pages generated by other plugins](#pages-generated-by-other-plugins) needs
-  **v4.2.0+**, where plugin ordering was added; on 4.1.x the file is ignored and
-  plugin-generated pages get no pagination. The optional root-absolute include
-  form needs **v4.3.0+**; the relative form documented above works on every
-  version. The `theme/` folder layout used in the examples above — what
-  `nera new` scaffolds — needs **v4.6.0+**.
-- **Node.js**: >= 20.0.0
-- **plugin-utils**: ^1.2.0
-- **Plugin API**: Uses `getMetaData()` for pagination metadata
+See the [Nera contributing guide](https://github.com/seebaermichi/nera/blob/main/CONTRIBUTING.md) and the [style guide](https://nera.js.org/docs/style-guide/). For this repo: bump the version and update `CHANGELOG.md` in the same commit as the change, and treat the config key, `meta.pagePagination`, the template markup and its BEM class names as public contract, so changing any of them is a major release. Releases publish from CI on a pushed `v*` tag.
 
 ## 📦 License
 
-MIT
+MIT, see [LICENSE](LICENSE).

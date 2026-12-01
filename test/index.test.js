@@ -43,6 +43,12 @@ describe('plugin hooks', () => {
         expect(plugin.getMetaData({ pagesData: null })).toEqual([])
         expect(plugin.getMetaData({ pagesData: 'pages' })).toEqual([])
     })
+
+    // The fleet's hook signature destructures its argument; core always
+    // passes the object.
+    it('throws a TypeError when called with null', () => {
+        expect(() => plugin.getMetaData(null)).toThrow(TypeError)
+    })
 })
 
 describe('getMetaData', () => {
