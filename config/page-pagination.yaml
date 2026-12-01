@@ -1,4 +1,10 @@
-# Frontmatter property used to order sibling pages.
-# Commented out because this is already the built-in default — uncomment only
-# to point the plugin at a different property name.
-# order_property: pagination_order
+# Default configuration for @nera-static/plugin-page-pagination.
+#
+# This file is documentation and a starting point. The plugin reads
+# config/page-pagination.yaml from YOUR project root, not from this package:
+# copy this file there and edit it. The key is optional; the value below is
+# the default.
+
+# Frontmatter key that orders the pages of a directory. Pages that set it
+# come first, by its value; the others follow by date.
+order_property: pagination_order

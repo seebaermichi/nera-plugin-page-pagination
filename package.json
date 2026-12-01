@@ -21,6 +21,7 @@
         "bin",
         "config",
         "index.js",
+        "src",
         "views",
         "CHANGELOG.md"
     ],
@@ -66,11 +67,7 @@
     "nera-stan": {
         "skip": {
             "structure/changelog-format": "settled by the next step of the nera-stan migration",
-            "structure/readme-outline": "settled by the next step of the nera-stan migration",
-            "structure/plugin-tree": "settled by the next step of the nera-stan migration",
-            "nera/hook-shape": "settled by the next step of the nera-stan migration",
-            "nera/test-no-chdir": "settled by the next step of the nera-stan migration",
-            "nera/test-helpers": "settled by the next step of the nera-stan migration"
+            "structure/readme-outline": "settled by the next step of the nera-stan migration"
         }
     }
 }

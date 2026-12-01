@@ -1,171 +1,172 @@
-import { describe, it, expect } from 'vitest'
-import { getMetaData } from '../index.js'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { captureConsole, useSiteCwd } from '@nera-static/test-utils'
+import * as plugin from '../index.js'
+import { chain, doc, renderTemplate } from './helpers.js'
 
-describe('Page Pagination Plugin', () => {
-    const pagesData = [
-        {
-            content: '<h1>Introduction</h1>',
-            meta: {
-                title: 'Introduction',
-                href: '/docs/introduction.html',
-                dirname: '/docs',
-                layout: 'layouts/default.pug',
-                pagination_order: 1,
-                createdAt: '2023-01-01',
-            },
-        },
-        {
-            content: '<h1>Getting Started</h1>',
-            meta: {
-                title: 'Getting Started',
-                href: '/docs/getting-started.html',
-                dirname: '/docs',
-                layout: 'layouts/default.pug',
-                pagination_order: 2,
-                createdAt: '2023-01-02',
-            },
-        },
-        {
-            content: '<h1>Advanced Topics</h1>',
-            meta: {
-                title: 'Advanced Topics',
-                href: '/docs/advanced.html',
-                dirname: '/docs',
-                layout: 'layouts/default.pug',
-                pagination_order: 3,
-                createdAt: '2023-01-03',
-            },
-        },
-        {
-            content: '<h1>Standalone Page</h1>',
-            meta: {
-                title: 'Standalone Page',
-                href: '/blog/standalone.html',
-                dirname: '/blog',
-                layout: 'layouts/default.pug',
-                createdAt: '2023-01-04',
-            },
-        },
-    ]
+const docs = (title, meta) => doc(title, { href: `/docs/${title}.html`, dirname: '/docs', ...meta })
 
-    it('generates correct pagination for middle page', () => {
-        const result = getMetaData({ pagesData })
+const PAGES = [
+    docs('introduction', { title: 'Introduction', pagination_order: 1, createdAt: '2023-01-01' }),
+    docs('getting-started', { title: 'Getting Started', pagination_order: 2, createdAt: '2023-01-02' }),
+    docs('advanced', { title: 'Advanced Topics', pagination_order: 3, createdAt: '2023-01-03' }),
+    doc('standalone', { title: 'Standalone Page', createdAt: '2023-01-04' }),
+]
 
-        const gettingStartedPage = result.find(
-            (p) => p.meta.href === '/docs/getting-started.html',
-        )
-        const pagination = gettingStartedPage.meta.pagePagination
+/** The hook's result for a site whose config/page-pagination.yaml is `yaml` (`null`: no such file). */
+function build(yaml, pagesData = PAGES, app = {}) {
+    useSiteCwd(yaml === null ? {} : { 'config/page-pagination.yaml': yaml })
+    return plugin.getMetaData({ app, pagesData })
+}
 
-        expect(pagination.previous).toMatchObject({
-            href: '/docs/introduction.html',
-            name: 'Introduction',
+const paginationOf = (result, href) => result.find((page) => page.meta.href === href).meta.pagePagination
+
+let warnings
+
+beforeEach(() => {
+    warnings = captureConsole('warn')
+})
+
+describe('plugin hooks', () => {
+    it('exports the hook and nothing else', () => {
+        expect(Object.keys(plugin)).toEqual(['getMetaData'])
+    })
+
+    it('exports a synchronous hook, as core expects', () => {
+        expect(plugin.getMetaData.constructor.name).toBe('Function')
+    })
+
+    it('returns an empty list when called without pages', () => {
+        useSiteCwd()
+
+        expect(plugin.getMetaData()).toEqual([])
+        expect(plugin.getMetaData({})).toEqual([])
+        expect(plugin.getMetaData({ pagesData: null })).toEqual([])
+        expect(plugin.getMetaData({ pagesData: 'pages' })).toEqual([])
+    })
+})
+
+describe('getMetaData', () => {
+    it('links a page in the middle to both neighbours', () => {
+        expect(paginationOf(build(null), '/docs/getting-started.html')).toEqual({
+            previous: { href: '/docs/introduction.html', name: 'Introduction' },
+            next: { href: '/docs/advanced.html', name: 'Advanced Topics' },
         })
-        expect(pagination.next).toMatchObject({
-            href: '/docs/advanced.html',
-            name: 'Advanced Topics',
+        expect(warnings()).toEqual([])
+    })
+
+    it('gives the first page no previous one', () => {
+        expect(paginationOf(build(null), '/docs/introduction.html')).toEqual({
+            previous: false,
+            next: { href: '/docs/getting-started.html', name: 'Getting Started' },
         })
     })
 
-    it('generates correct pagination for first page', () => {
-        const result = getMetaData({ pagesData })
-
-        const firstPage = result.find(
-            (p) => p.meta.href === '/docs/introduction.html',
-        )
-        const pagination = firstPage.meta.pagePagination
-
-        expect(pagination.previous).toBe(false)
-        expect(pagination.next).toMatchObject({
-            href: '/docs/getting-started.html',
-            name: 'Getting Started',
+    it('gives the last page no next one', () => {
+        expect(paginationOf(build(null), '/docs/advanced.html')).toEqual({
+            previous: { href: '/docs/getting-started.html', name: 'Getting Started' },
+            next: false,
         })
     })
 
-    it('generates correct pagination for last page', () => {
-        const result = getMetaData({ pagesData })
-
-        const lastPage = result.find(
-            (p) => p.meta.href === '/docs/advanced.html',
-        )
-        const pagination = lastPage.meta.pagePagination
-
-        expect(pagination.previous).toMatchObject({
-            href: '/docs/getting-started.html',
-            name: 'Getting Started',
-        })
-        expect(pagination.next).toBe(false)
-    })
-
-    it('generates no pagination for standalone page', () => {
-        const result = getMetaData({ pagesData })
-
-        const standalonePage = result.find(
-            (p) => p.meta.href === '/blog/standalone.html',
-        )
-        const pagination = standalonePage.meta.pagePagination
-
-        expect(pagination.previous).toBe(false)
-        expect(pagination.next).toBe(false)
+    it('gives a page alone in its directory neither', () => {
+        expect(paginationOf(build(null), '/blog/standalone.html')).toEqual({ previous: false, next: false })
     })
 
     it('falls back to createdAt when pagination_order is missing', () => {
-        const pagesWithoutOrder = [
-            {
-                content: '<h1>Page 1</h1>',
-                meta: {
-                    title: 'Page 1',
-                    href: '/test/page1.html',
-                    dirname: '/test',
-                    layout: 'layouts/default.pug',
-                    createdAt: '2023-01-03',
-                },
-            },
-            {
-                content: '<h1>Page 2</h1>',
-                meta: {
-                    title: 'Page 2',
-                    href: '/test/page2.html',
-                    dirname: '/test',
-                    layout: 'layouts/default.pug',
-                    createdAt: '2023-01-01',
-                },
-            },
-            {
-                content: '<h1>Page 3</h1>',
-                meta: {
-                    title: 'Page 3',
-                    href: '/test/page3.html',
-                    dirname: '/test',
-                    layout: 'layouts/default.pug',
-                    createdAt: '2023-01-02',
-                },
-            },
+        const pagesData = [
+            doc('page1', { createdAt: '2023-01-03' }),
+            doc('page2', { createdAt: '2023-01-01' }),
+            doc('page3', { createdAt: '2023-01-02' }),
         ]
 
-        const result = getMetaData({ pagesData: pagesWithoutOrder })
-
-        // Should be sorted by createdAt: page2 (2023-01-01), page3 (2023-01-02), page1 (2023-01-03)
-        const page3 = result.find((p) => p.meta.href === '/test/page3.html')
-        const pagination = page3.meta.pagePagination
-
-        expect(pagination.previous).toMatchObject({
-            href: '/test/page2.html',
-            name: 'Page 2',
-        })
-        expect(pagination.next).toMatchObject({
-            href: '/test/page1.html',
-            name: 'Page 1',
+        expect(paginationOf(build(null, pagesData), '/blog/page3.html')).toEqual({
+            previous: { href: '/blog/page2.html', name: 'page2' },
+            next: { href: '/blog/page1.html', name: 'page1' },
         })
     })
 
-    it('handles invalid data gracefully', () => {
-        const result = getMetaData({ pagesData: null })
-        expect(result).toEqual([])
+    it('takes the frontmatter key for the order from config/page-pagination.yaml', () => {
+        const pagesData = [
+            doc('second', { weight: 2, createdAt: '2024-01-01' }),
+            doc('first', { weight: 1, createdAt: '2024-12-01' }),
+        ]
 
-        const result2 = getMetaData({})
-        expect(result2).toEqual([])
+        expect(chain(build('order_property: weight\n', pagesData))).toEqual(['first', 'second'])
+        expect(chain(build(null, pagesData))).toEqual(['second', 'first'])
+        expect(warnings()).toEqual([])
+    })
 
-        const result3 = getMetaData(null)
-        expect(result3).toEqual([])
+    it('reads the config on every call, not once per process', () => {
+        const pagesData = [doc('a', { one: 1, two: 2 }), doc('b', { one: 2, two: 1 })]
+
+        expect(chain(build('order_property: one\n', pagesData))).toEqual(['a', 'b'])
+        expect(chain(build('order_property: two\n', pagesData))).toEqual(['b', 'a'])
+    })
+
+    it('reads the file from app.folders.config', () => {
+        const pagesData = [doc('a', { moved: 2, wrong: 1 }), doc('b', { moved: 1, wrong: 2 })]
+        useSiteCwd({
+            'settings/page-pagination.yaml': 'order_property: moved\n',
+            'config/page-pagination.yaml': 'order_property: wrong\n',
+        })
+
+        expect(chain(plugin.getMetaData({ app: { folders: { config: 'settings' } }, pagesData }))).toEqual(['b', 'a'])
+    })
+
+    // 2.4.0 read config/ whatever the config folder was. A file left behind
+    // there is not found, and a site without the file is no warning.
+    it('does not read config/page-pagination.yaml when app.folders.config names another folder', () => {
+        const pagesData = [doc('a', { weight: 2, pagination_order: 1 }), doc('b', { weight: 1, pagination_order: 2 })]
+        useSiteCwd({ 'config/page-pagination.yaml': 'order_property: weight\n' })
+
+        expect(chain(plugin.getMetaData({ app: { folders: { config: 'settings' } }, pagesData }))).toEqual(['a', 'b'])
+        expect(warnings()).toEqual([])
+    })
+
+    it('keeps the content and every other meta key, and does not change the pages it was given', () => {
+        const pagesData = [doc('a', { lang: 'de', tags: ['x'] }), doc('b')]
+        const before = structuredClone(pagesData)
+        const [first] = build(null, pagesData)
+
+        expect(first.content).toBe('<h1>a</h1>')
+        expect(first.meta).toMatchObject({ title: 'a', href: '/blog/a.html', dirname: '/blog', lang: 'de', tags: ['x'] })
+        expect(pagesData).toEqual(before)
+    })
+
+    it('warns through the plugin logger about the config and about a date it cannot read', () => {
+        const pagesData = [doc('a', { date: '5.1.2024', createdAt: '5.1.2024' }), doc('b', { createdAt: 'soon' })]
+
+        expect(chain(build('order: x\norder_property: 5\n', pagesData))).toEqual(['a', 'b'])
+        // The config first; the dates in the order the sort reads them.
+        expect(warnings().slice(0, 2)).toEqual([
+            '⚠️ plugin-page-pagination: config/page-pagination.yaml: ignoring unknown key "order"',
+            '⚠️ plugin-page-pagination: config/page-pagination.yaml: invalid order_property 5, using "pagination_order"',
+        ])
+        expect(warnings().slice(2).toSorted()).toEqual([
+            '⚠️ plugin-page-pagination: /blog/a.html: ignoring date "5.1.2024", ' +
+                'expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+            '⚠️ plugin-page-pagination: /blog/b.html: ignoring createdAt "soon", ' +
+                'expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+        ])
+    })
+
+    it('warns once per build, not once per page', () => {
+        const pagesData = ['a', 'b', 'c', 'd', 'e'].map((title) => doc(title, { createdAt: 'soon' }))
+
+        build('order: x\n', pagesData)
+
+        expect(warnings()).toHaveLength(1 + pagesData.length)
+    })
+
+    // The chain a build runs: frontmatter → getMetaData → template.
+    it('gives the template what it renders', () => {
+        const [, middle] = build(null)
+
+        expect(renderTemplate({ meta: middle.meta })).toBe(
+            '<nav class="page-pagination" aria-label="Pagination">' +
+                '<a class="page-pagination__link page-pagination__link--previous" href="/docs/introduction.html">Introduction</a>' +
+                '<a class="page-pagination__link page-pagination__link--next" href="/docs/advanced.html">Advanced Topics</a>' +
+                '</nav>',
+        )
     })
 })
