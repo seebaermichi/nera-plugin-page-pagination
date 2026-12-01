@@ -334,9 +334,11 @@ describe('sibling ordering', () => {
         const { titles, warnings } = order([
             dated('late', undefined, '2024-03-01', { published: true }),
             dated('early', undefined, '2024-01-01', { published: false }),
+            // With a `date`, `published` is never read.
+            dated('first', undefined, '2023-01-01', { date: '2023-01-01', published: true }),
         ])
 
-        expect(titles).toEqual(['early', 'late'])
+        expect(titles).toEqual(['first', 'early', 'late'])
         expect(warnings.sort()).toEqual([
             '/blog/early.html: ignoring published false, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
             '/blog/late.html: ignoring published true, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
