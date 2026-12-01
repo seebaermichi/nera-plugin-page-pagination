@@ -1,8 +1,12 @@
 // What the plugin writes to every page: `meta.pagePagination`, the previous
-// and the next page of the same directory. The order is a total one, so it
+// and the next page of the same directory: pages with an order value first,
+// by that value, then by date, then by href. With order values that are all
+// numbers (or numeric text) or all text, that order is a total one, so it
 // never depends on the order core hands the pages over in, which is the file
-// system's: pages with an order value first, by that value, then by date,
-// then by href.
+// system's. With numbers and text mixed in one directory it is not (see
+// `compareOrder`), and the chain can then depend on that order.
+//
+// Runs on Node 20 too: no API newer than that in here.
 import { byDate, pageDate, toDate } from '@nera-static/plugin-utils/dates'
 import { isRenderedPage } from '@nera-static/plugin-utils/pages'
 import { byHref, byString } from '@nera-static/plugin-utils/sort'
@@ -15,6 +19,9 @@ const isSet = (value) => value !== undefined && value !== null
  * numbers, so 2 comes before 10. When one of the two is no number
  * (`intro`), both compare as text, by character code: subtracting them
  * would be NaN, which leaves `Array.prototype.sort` without an order.
+ *
+ * Not transitive when the two kinds mix: `'9'` is before `'10'` (numbers),
+ * `'10'` before `'1a'` and `'1a'` before `'9'` (text). Within one kind it is.
  *
  * @param {unknown} a
  * @param {unknown} b
@@ -84,6 +91,19 @@ export function bySiblingOrder(orderProperty, { warn } = {}) {
     }
 }
 
+// The pages of each directory, in the order given. A plain loop, not
+// `Map.groupBy`, which Node 20 does not have.
+function byDirectory(pages) {
+    const directories = new Map()
+
+    for (const page of pages) {
+        const siblings = directories.get(page.meta.dirname)
+        if (siblings) siblings.push(page)
+        else directories.set(page.meta.dirname, [page])
+    }
+    return [...directories.values()]
+}
+
 // A neighbour as the template renders it, `false` at either end of the chain.
 const neighbour = (page) => (page ? { href: page.meta.href, name: page.meta.title } : false)
 
@@ -103,7 +123,7 @@ export function addPagePagination(pagesData, config, { warn } = {}) {
     const rendered = pagesData.filter((page) => isRenderedPage(page.meta))
     const neighbours = new Map()
 
-    for (const siblings of Map.groupBy(rendered, (page) => page.meta.dirname).values()) {
+    for (const siblings of byDirectory(rendered)) {
         siblings.sort(compare).forEach((page, index, chain) => {
             neighbours.set(page, { previous: neighbour(chain[index - 1]), next: neighbour(chain[index + 1]) })
         })

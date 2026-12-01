@@ -134,6 +134,49 @@ describe('addPagePagination', () => {
         expect(last).toEqual({ previous: { href: '/blog/two.html', name: 'two' }, next: false })
     })
 
+    // Node 20 has no `Map.groupBy` / `Object.groupBy` (Node 21). A site on
+    // Node 20 and an older core receives this version through `^2.4.0`, so
+    // the hook must not need them.
+    it('runs without Map.groupBy and Object.groupBy, which Node 20 lacks', () => {
+        const pages = [
+            dated('two', 2),
+            dated('one', 1),
+            doc('b', { href: '/docs/b.html', dirname: '/docs', date: '2024-02-01' }),
+            doc('a', { href: '/docs/a.html', dirname: '/docs', date: '2024-03-01' }),
+        ]
+        const expected = addPagePagination(pages, CONFIG)
+
+        vi.spyOn(Map, 'groupBy').mockImplementation(() => {
+            throw new TypeError('Map.groupBy is not a function')
+        })
+        vi.spyOn(Object, 'groupBy').mockImplementation(() => {
+            throw new TypeError('Object.groupBy is not a function')
+        })
+        try {
+            const result = addPagePagination(pages, CONFIG)
+
+            expect(result).toEqual(expected)
+            expect(chain(result)).toEqual(['one', 'two'])
+            expect(chain(result, '/docs')).toEqual(['b', 'a'])
+        } finally {
+            vi.restoreAllMocks()
+        }
+    })
+
+    it('gives two page objects with the same href their own neighbours', () => {
+        const [first, twin, last] = addPagePagination(
+            [dated('one', 1), dated('one', 2), dated('three', 3)],
+            CONFIG,
+        ).map(({ meta }) => meta.pagePagination)
+
+        expect(first).toEqual({ previous: false, next: { href: '/blog/one.html', name: 'one' } })
+        expect(twin).toEqual({
+            previous: { href: '/blog/one.html', name: 'one' },
+            next: { href: '/blog/three.html', name: 'three' },
+        })
+        expect(last).toEqual({ previous: { href: '/blog/one.html', name: 'one' }, next: false })
+    })
+
     it('links only pages of the same directory', () => {
         const result = addPagePagination(
             [
@@ -283,6 +326,52 @@ describe('sibling ordering', () => {
         ])
     })
 
+    // `published: true` is a draft flag on some sites. `pageDate` reads the
+    // key as a date, so the flag warns (once per page, when the date
+    // decides) and the page falls back to `createdAt`. README and CHANGELOG
+    // say so.
+    it('warns about a boolean published and orders the page by createdAt', () => {
+        const { titles, warnings } = order([
+            dated('late', undefined, '2024-03-01', { published: true }),
+            dated('early', undefined, '2024-01-01', { published: false }),
+        ])
+
+        expect(titles).toEqual(['early', 'late'])
+        expect(warnings.sort()).toEqual([
+            '/blog/early.html: ignoring published false, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+            '/blog/late.html: ignoring published true, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+        ])
+    })
+
+    it('orders a page whose createdAt is null after the dated ones, silently', () => {
+        const { titles, warnings } = order([
+            dated('none', undefined, null),
+            dated('b', undefined, '2024-02-01'),
+            dated('a', undefined, '2024-03-01'),
+        ])
+
+        expect(titles).toEqual(['b', 'a', 'none'])
+        expect(warnings).toEqual([])
+    })
+
+    it.each([
+        ['an offset without a colon', '2026-10-01T09:30:00+0200'],
+        ['a lowercase t and z', '2026-10-01t09:30:00z'],
+        ['a bare year', '2026'],
+        ['a year and a month', '2026-10'],
+    ])('takes %s for no date', (_, value) => {
+        const { titles, warnings } = order([
+            dated('odd', undefined, undefined, { date: value, createdAt: value }),
+            dated('plain', undefined, '2027-01-01'),
+        ])
+
+        expect(titles).toEqual(['plain', 'odd'])
+        expect(warnings).toEqual([
+            `/blog/odd.html: ignoring date ${JSON.stringify(value)}, `
+                + 'expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+        ])
+    })
+
     it('does not read a date that decides nothing', () => {
         const pages = [dated('one', 1, 'not-a-date'), dated('two', 2, 'not-a-date'), dated('alone', undefined, 'x', { dirname: '/x' })]
 
@@ -303,9 +392,26 @@ describe('sibling ordering', () => {
             .toEqual(['one', 'two', 'ten'])
     })
 
-    it('is deterministic when numeric and non-numeric orders are mixed', () => {
+    it('orders a number before text that starts with a letter', () => {
         expect(stableOrder([dated('num', 1, '2024-01-01'), dated('text', 'intro', '2024-02-01'), dated('other', 'setup', '2024-03-01')]))
             .toEqual(['num', 'text', 'other'])
+    })
+
+    // Known, and the same in 2.4.0: numbers compare as numbers ('9' before
+    // '10'), a number and text as text ('10' before '1a', '1a' before '9').
+    // That is a cycle, so the chain follows the order the pages come in. The
+    // README says not to mix the two styles; this pins that nothing claims
+    // more. When the order is made total, this test changes with it.
+    it('depends on the input order when numeric text and other text are mixed', () => {
+        const pages = [dated('ten', '10'), dated('nine', '9'), dated('one-a', '1a')]
+        const orders = new Set(permutations(pages).map((input) => order(input).titles.join(',')))
+
+        expect(compareOrder('9', '10')).toBeLessThan(0)
+        expect(compareOrder('10', '1a')).toBeLessThan(0)
+        expect(compareOrder('1a', '9')).toBeLessThan(0)
+        expect(orders.size).toBeGreaterThan(1)
+        // Every page is still in every chain, once.
+        for (const titles of orders) expect(titles.split(',').sort()).toEqual(['nine', 'one-a', 'ten'])
     })
 
     // Regression: core writes a page to public/ only if its frontmatter has a
