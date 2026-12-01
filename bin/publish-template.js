@@ -1,19 +1,15 @@
 #!/usr/bin/env node
 
-import path from 'path'
-import { fileURLToPath } from 'url'
-import { publishTemplates } from '@nera-static/plugin-utils'
+import path from 'node:path'
+import { publishAllTemplates } from '@nera-static/plugin-utils'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const pluginName = 'plugin-page-pagination'
-const sourceDir = path.resolve(__dirname, '../views/')
-const force = process.argv.includes('--force')
-
-const result = publishTemplates({
-    pluginName,
-    sourceDir,
-    templateFiles: 'page-pagination.pug',
-    force,
+// Copies the template under views/ into the site's vendor folder: on a
+// themed site theme/views/vendor/plugin-page-pagination/, else
+// views/vendor/…. An existing folder is left alone unless --force is passed.
+const published = publishAllTemplates({
+    pluginName: 'plugin-page-pagination',
+    sourceDir: path.resolve(import.meta.dirname, '../views/'),
+    force: process.argv.includes('--force'),
 })
 
-process.exit(result ? 0 : 1)
+process.exit(published ? 0 : 1)

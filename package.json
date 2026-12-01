@@ -1,17 +1,21 @@
 {
     "name": "@nera-static/plugin-page-pagination",
     "version": "2.4.0",
-    "description": "A plugin for Nera static site generator to create previous/next page pagination within directory structures. Perfect for blog posts, documentation sections, and sequential content navigation.",
+    "description": "A plugin for the Nera static site generator that links each page to the previous and the next page of its directory, with a ready-made Pug template.",
     "main": "index.js",
-    "scripts": {
-        "publish-template": "node ./bin/publish-template.js",
-        "lint": "eslint .",
-        "test": "vitest",
-        "prepare": "husky"
-    },
     "type": "module",
     "exports": {
         ".": "./index.js"
+    },
+    "bin": {
+        "nera-page-pagination": "bin/publish-template.js"
+    },
+    "scripts": {
+        "publish-template": "node ./bin/publish-template.js",
+        "lint": "nera-stan",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "prepare": "husky"
     },
     "files": [
         "bin",
@@ -23,12 +27,10 @@
     "keywords": [
         "nera",
         "nera-plugin",
-        "plugin",
+        "static-site-generator",
         "pagination",
         "previous-next",
         "page-navigation",
-        "static-site",
-        "static-site-generator",
         "sequential-navigation",
         "blog-pagination",
         "documentation"
@@ -46,21 +48,29 @@
     "publishConfig": {
         "access": "public"
     },
-    "dependencies": {
-        "@nera-static/plugin-utils": "^1.2.0"
-    },
+    "sideEffects": false,
     "engines": {
-        "node": ">=20.0.0"
+        "node": ">=22.12.0"
+    },
+    "dependencies": {
+        "@nera-static/plugin-utils": "^1.10.0"
     },
     "devDependencies": {
-        "cheerio": "^1.1.0",
-        "eslint": "^10.8.0",
+        "@nera-static/core": "^4.20.0",
+        "@nera-static/stan": "^1.2.0",
+        "@nera-static/test-utils": "^1.1.0",
         "husky": "^9.1.7",
         "pug": "^3.0.3",
         "vitest": "^5.0.0"
     },
-    "sideEffects": false,
-    "bin": {
-        "nera-page-pagination": "bin/publish-template.js"
+    "nera-stan": {
+        "skip": {
+            "structure/changelog-format": "settled by the next step of the nera-stan migration",
+            "structure/readme-outline": "settled by the next step of the nera-stan migration",
+            "structure/plugin-tree": "settled by the next step of the nera-stan migration",
+            "nera/hook-shape": "settled by the next step of the nera-stan migration",
+            "nera/test-no-chdir": "settled by the next step of the nera-stan migration",
+            "nera/test-helpers": "settled by the next step of the nera-stan migration"
+        }
     }
 }

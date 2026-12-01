@@ -1,9 +1,9 @@
 import { getConfig } from '@nera-static/plugin-utils'
-import path from 'path'
+import path from 'node:path'
 
 function getOrderProperty() {
     const config = getConfig(
-        path.resolve(process.cwd(), 'config/page-pagination.yaml')
+        path.resolve(process.cwd(), 'config/page-pagination.yaml'),
     )
 
     return config.order_property || 'pagination_order'
@@ -124,7 +124,7 @@ export function getMetaData(data) {
                 meta.dirname,
                 meta.href,
                 data.pagesData,
-                orderProperty
+                orderProperty,
             ),
         },
     }))

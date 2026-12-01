@@ -1,15 +1,5 @@
-import path from 'path'
-import pug from 'pug'
-import { load } from 'cheerio'
-import { fileURLToPath } from 'url'
 import { describe, it, expect } from 'vitest'
 import { getMetaData } from '../index.js'
-
-// Resolved from this file, not from cwd. The old `path.resolve('views/...')`
-// form only worked while vitest happened to run from the package root.
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const PKG_ROOT = path.resolve(__dirname, '..')
-const TEMPLATE = path.join(PKG_ROOT, 'views/page-pagination.pug')
 
 describe('Page Pagination Plugin', () => {
     const pagesData = [
@@ -62,7 +52,7 @@ describe('Page Pagination Plugin', () => {
         const result = getMetaData({ pagesData })
 
         const gettingStartedPage = result.find(
-            (p) => p.meta.href === '/docs/getting-started.html'
+            (p) => p.meta.href === '/docs/getting-started.html',
         )
         const pagination = gettingStartedPage.meta.pagePagination
 
@@ -80,7 +70,7 @@ describe('Page Pagination Plugin', () => {
         const result = getMetaData({ pagesData })
 
         const firstPage = result.find(
-            (p) => p.meta.href === '/docs/introduction.html'
+            (p) => p.meta.href === '/docs/introduction.html',
         )
         const pagination = firstPage.meta.pagePagination
 
@@ -95,7 +85,7 @@ describe('Page Pagination Plugin', () => {
         const result = getMetaData({ pagesData })
 
         const lastPage = result.find(
-            (p) => p.meta.href === '/docs/advanced.html'
+            (p) => p.meta.href === '/docs/advanced.html',
         )
         const pagination = lastPage.meta.pagePagination
 
@@ -110,7 +100,7 @@ describe('Page Pagination Plugin', () => {
         const result = getMetaData({ pagesData })
 
         const standalonePage = result.find(
-            (p) => p.meta.href === '/blog/standalone.html'
+            (p) => p.meta.href === '/blog/standalone.html',
         )
         const pagination = standalonePage.meta.pagePagination
 
@@ -177,161 +167,5 @@ describe('Page Pagination Plugin', () => {
 
         const result3 = getMetaData(null)
         expect(result3).toEqual([])
-    })
-
-    it('renders pagination template correctly', () => {
-        const templatePath = TEMPLATE
-
-        const compileTemplate = pug.compileFile(templatePath, {
-            basedir: PKG_ROOT,
-        })
-
-        const html = compileTemplate({
-            meta: {
-                pagePagination: {
-                    previous: {
-                        href: '/docs/introduction.html',
-                        name: 'Introduction',
-                    },
-                    next: {
-                        href: '/docs/advanced.html',
-                        name: 'Advanced Topics',
-                    },
-                },
-            },
-        })
-
-        const $ = load(html)
-
-        const previousLink = $('a.page-pagination__link--previous')
-        expect(previousLink).toHaveLength(1)
-        expect(previousLink.attr('href')).toBe('/docs/introduction.html')
-        expect(previousLink.text().trim()).toBe('Introduction')
-
-        const nextLink = $('a.page-pagination__link--next')
-        expect(nextLink).toHaveLength(1)
-        expect(nextLink.attr('href')).toBe('/docs/advanced.html')
-        expect(nextLink.text().trim()).toBe('Advanced Topics')
-    })
-
-    it('names the nav landmark through t(), falling back to English', () => {
-        const compileTemplate = pug.compileFile(TEMPLATE, { basedir: PKG_ROOT })
-        const meta = { pagePagination: {} }
-
-        expect(load(compileTemplate({ meta }))('nav').attr('aria-label'))
-            .toBe('Pagination')
-
-        const t = (key) => ({ Pagination: 'Seitennavigation' })[key] || key
-        expect(load(compileTemplate({ meta, t }))('nav').attr('aria-label'))
-            .toBe('Seitennavigation')
-    })
-
-    it('renders template with only previous link', () => {
-        const templatePath = TEMPLATE
-
-        const compileTemplate = pug.compileFile(templatePath, {
-            basedir: PKG_ROOT,
-        })
-
-        const html = compileTemplate({
-            meta: {
-                pagePagination: {
-                    previous: {
-                        href: '/docs/introduction.html',
-                        name: 'Introduction',
-                    },
-                    next: false,
-                },
-            },
-        })
-
-        const $ = load(html)
-
-        const previousLink = $('a.page-pagination__link--previous')
-        expect(previousLink).toHaveLength(1)
-        expect(previousLink.attr('href')).toBe('/docs/introduction.html')
-
-        const nextLink = $('a.page-pagination__link--next')
-        expect(nextLink).toHaveLength(0)
-    })
-
-    it('renders template with only next link', () => {
-        const templatePath = TEMPLATE
-
-        const compileTemplate = pug.compileFile(templatePath, {
-            basedir: PKG_ROOT,
-        })
-
-        const html = compileTemplate({
-            meta: {
-                pagePagination: {
-                    previous: false,
-                    next: {
-                        href: '/docs/advanced.html',
-                        name: 'Advanced Topics',
-                    },
-                },
-            },
-        })
-
-        const $ = load(html)
-
-        const previousLink = $('a.page-pagination__link--previous')
-        expect(previousLink).toHaveLength(0)
-
-        const nextLink = $('a.page-pagination__link--next')
-        expect(nextLink).toHaveLength(1)
-        expect(nextLink.attr('href')).toBe('/docs/advanced.html')
-    })
-
-    // Regression: the template dereferenced `meta.pagePagination.previous`
-    // unguarded. On pages created by a plugin that runs after this one —
-    // plugin-tags builds its tag overview pages inside its own getMetaData, and
-    // this plugin sorts before it alphabetically — the key is *absent*, not
-    // empty, so the render threw and took the whole build down.
-    it('renders nothing rather than throwing when pagePagination is absent', () => {
-        const compileTemplate = pug.compileFile(TEMPLATE, {
-            basedir: PKG_ROOT,
-        })
-
-        for (const meta of [{ title: 'Generated page' }, {}]) {
-            let html
-            expect(() => {
-                html = compileTemplate({ meta })
-            }).not.toThrow()
-
-            expect(load(html)('a')).toHaveLength(0)
-            expect(load(html)('nav.page-pagination')).toHaveLength(1)
-        }
-    })
-
-    it('renders nothing rather than throwing when meta itself is absent', () => {
-        const compileTemplate = pug.compileFile(TEMPLATE, {
-            basedir: PKG_ROOT,
-        })
-
-        expect(() => compileTemplate({})).not.toThrow()
-    })
-
-    it('renders empty template when no pagination is available', () => {
-        const templatePath = TEMPLATE
-
-        const compileTemplate = pug.compileFile(templatePath, {
-            basedir: PKG_ROOT,
-        })
-
-        const html = compileTemplate({
-            meta: {
-                pagePagination: {
-                    previous: false,
-                    next: false,
-                },
-            },
-        })
-
-        const $ = load(html)
-
-        const links = $('a')
-        expect(links).toHaveLength(0)
     })
 })

@@ -1,6 +1,6 @@
-import fs from 'fs'
-import os from 'os'
-import path from 'path'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { getMetaData } from '../index.js'
 
@@ -56,7 +56,7 @@ const permutations = (items) =>
             permutations([
                 ...items.slice(0, i),
                 ...items.slice(i + 1),
-            ]).map((rest) => [item, ...rest])
+            ]).map((rest) => [item, ...rest]),
         )
 
 describe('sibling ordering', () => {
@@ -72,7 +72,7 @@ describe('sibling ordering', () => {
 
         it('produces the same order for every input permutation', () => {
             const orderings = new Set(
-                permutations([a, b, c]).map((p) => resolveOrder(p).join(','))
+                permutations([a, b, c]).map((p) => resolveOrder(p).join(',')),
             )
 
             expect(orderings.size).toBe(1)
@@ -92,7 +92,7 @@ describe('sibling ordering', () => {
         ]
 
         const orderings = new Set(
-            permutations(pages).map((p) => resolveOrder(p).join(','))
+            permutations(pages).map((p) => resolveOrder(p).join(',')),
         )
 
         expect(orderings.size).toBe(1)
@@ -131,7 +131,7 @@ describe('sibling ordering', () => {
         ]
 
         const orderings = new Set(
-            permutations(pages).map((p) => resolveOrder(p).join(','))
+            permutations(pages).map((p) => resolveOrder(p).join(',')),
         )
 
         expect(orderings.size).toBe(1)
@@ -148,7 +148,7 @@ describe('sibling ordering', () => {
         expect(() => getMetaData({ pagesData: pages })).not.toThrow()
 
         const orderings = new Set(
-            permutations(pages).map((p) => resolveOrder(p).join(','))
+            permutations(pages).map((p) => resolveOrder(p).join(',')),
         )
         expect(orderings.size).toBe(1)
     })
@@ -165,7 +165,7 @@ describe('sibling ordering', () => {
         ]
 
         const orderings = new Set(
-            permutations(pages).map((p) => resolveOrder(p).join(','))
+            permutations(pages).map((p) => resolveOrder(p).join(',')),
         )
 
         expect(orderings.size).toBe(1)
@@ -192,7 +192,7 @@ describe('sibling ordering', () => {
         ]
 
         const orderings = new Set(
-            permutations(pages).map((p) => resolveOrder(p).join(','))
+            permutations(pages).map((p) => resolveOrder(p).join(',')),
         )
 
         expect(orderings.size).toBe(1)
@@ -235,7 +235,7 @@ describe('sibling ordering', () => {
         fs.writeFileSync(
             path.join(cwd, 'config/page-pagination.yaml'),
             'order_property: weight\n',
-            'utf-8'
+            'utf-8',
         )
 
         const withWeight = (title, weight, createdAt) => ({
