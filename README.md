@@ -12,7 +12,7 @@ A plugin for the [Nera](https://github.com/seebaermichi/nera) static site genera
 -   A previous and a next link on every page, between the pages of the same directory
 -   The order from an optional `pagination_order` in the frontmatter, else from the pages' dates
 -   The frontmatter key for the order can be renamed
--   The same order on every machine: it depends neither on the time zone nor on the language of the machine that builds, nor on the order files are read from disk (as long as a directory does not mix numbers and text as `pagination_order`)
+-   The same order on every machine: it depends neither on the time zone nor on the language of the machine that builds, nor on the order files are read from disk
 -   Pages without a `layout`, which Nera never writes, are left out
 -   The data in every template as `meta.pagePagination`
 -   A ready-made Pug template with a named `<nav>`
@@ -91,11 +91,11 @@ Pages in the same directory are linked in this order:
 3.  Pages without a date the plugin can read come after the dated ones.
 4.  What is still equal is ordered by `href`, so by file name.
 
-The order depends neither on the time zone nor on the language setting of the machine that builds. It is also the same for every order in which the files are read from disk, with one exception: a directory that mixes numbers and text as `pagination_order` (see below).
+The order depends neither on the time zone nor on the language setting of the machine that builds. It is also the same for every order in which the files are read from disk.
 
 `pagination_order: 0` is an order and sorts first; only a missing or empty key counts as "none". Mixing is safe: every page with a `pagination_order` comes before every page without one.
 
-`pagination_order` is normally a number. Numbers and numeric text such as `'10'` compare as numbers, so `2` sorts before `10`. When one of two values is no number (`pagination_order: intro`), the two compare as text, which sorts `10` before `2`. **Do not mix the two styles in one directory.** Together they can contradict each other: `9` comes before `10` as numbers, but `10` before `1a` and `1a` before `9` as text. With such values there is no single order, and the links then depend on the order in which the files are read from disk, which can differ between machines. A directory whose values are all numbers, or all text, does not have this problem.
+`pagination_order` is normally a number. Numbers and numeric text such as `'10'` compare as numbers, so `2` sorts before `10`. A value that is no number (`pagination_order: intro`) is text. In a directory that has both, **every number comes before every text**: `9`, `10`, then `1a`, `intro`. Text values compare with each other as text, so among text `10a` sorts before `2a`. Whatever JavaScript's `Number()` reads counts as a number: `true` as 1, `false` and an empty string in quotes as 0.
 
 Text values and the `href` compare character by character by their code: digits before capitals, capitals before lowercase letters, `-` before `_`, and letters such as `ü` after `z`. Lowercase letters, digits and hyphens sort as you expect.
 
@@ -116,7 +116,7 @@ The date a page is ordered by is the first of these frontmatter keys that holds 
 
 Write a date as `2026-10-01`, or with a time as `2026-10-01 09:30` or `2026-10-01T09:30:00+02:00`. A time without an offset is read as UTC. Any other form (`1.10.2026`, `October 1, 2026`, `2026/10/01`), a number and a day that does not exist (`2026-02-30` in quotes) are no date: the page is ordered as one without a date, and the build prints a [warning](#️-warnings) when that date would have decided the order. The same goes for an offset without a colon (`+0200`, write `+02:00`), a lowercase `t` or `z`, and a year alone.
 
-`published` is read as a date. If your site uses it as a flag (`published: true`), see [Warnings](#️-warnings).
+`published` is read as a date. A site that uses it as a flag is fine: `published: true` and `published: false` are skipped without a warning, and the page is ordered by the next key that holds a date.
 
 ## Pages without a `layout`
 
@@ -229,13 +229,7 @@ Each problem prints one line and the build goes on:
 
 The first two name the page whose frontmatter holds the date. They appear once per page, and only when the plugin needs that page's date to order it: a page alone in its directory, or one whose `pagination_order` no other page of the directory shares, does not warn. The page is then ordered after the dated ones, unless another of its keys holds a date.
 
-**`published` as a flag.** The plugin reads `published` as a date, like the feed, sitemap and structured-data plugins. A page with `published: true` or `published: false` and neither a `date` nor a `datePublished` therefore warns, under the same condition as above, once per page on every build:
-
-```text
-⚠️ plugin-page-pagination: /blog/post.html: ignoring published true, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z
-```
-
-The order is not affected: the page is ordered by `createdAt`. The plugin has no switch for this warning. It does not appear for a page with a `date`, when every page of the directory has a `pagination_order` of its own, or when the flag has another name, such as `draft`.
+A value that is `true` or `false` under `date`, `datePublished` or `published` (the flag `published: true`) is not a mistake and does not warn; any other value that is no date does. An empty key does not warn either.
 
 A `config/page-pagination.yaml` that is no valid YAML stops the build with the parser's message.
 
@@ -243,7 +237,7 @@ A `config/page-pagination.yaml` that is no valid YAML stops the build with the p
 
 -   **Nera**: v4.1.0 or later (the engine is `@nera-static/core` since 4.9; before that it was the cloned generator). The plugin uses nothing above the 4.x line. `config/plugin-order.yaml`, for [running the plugin last](#pages-generated-by-other-plugins), is read from v4.2.0; the root-absolute `include /vendor/…` needs v4.3.0 or later; the `theme/` folder layout of the examples, what `nera new` scaffolds, needs v4.6.0 or later.
 -   **Node.js**: 22.12.0 or later is what the package declares (`engines`) and is tested on, the same floor as `@nera-static/core` since 4.17.0. The code still runs on Node 20 (20.19 and 20.20 were run; the publish command needs 20.11 or later), so a site on an older core and Node 20 keeps building; `npm install` prints an `EBADENGINE` warning there. Node 20 is past its end of life and not tested any more, so do not count on it for later releases.
--   **`@nera-static/plugin-utils`**: `^1.10.0`, which brings the shared config reader, logger, dates and sort order.
+-   **`@nera-static/plugin-utils`**: `^1.11.0`, which brings the shared config reader, the logger and the rule pages are ordered by (`byValue`, `byOrderDate`), the same one the other Nera plugins use.
 -   **Plugin API**: `getMetaData()` writes `meta.pagePagination` to every page.
 
 ## 🧪 Development
