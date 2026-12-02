@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { addPagePagination, compareOrder, orderDate } from '../src/pagination.js'
+import { addPagePagination } from '../src/pagination.js'
 import { chain, doc, permutations } from './helpers.js'
 
 const CONFIG = { order_property: 'pagination_order' }
@@ -21,103 +21,6 @@ function stableOrder(pagesData, config = CONFIG) {
     expect([...orders]).toHaveLength(1)
     return [...orders][0].split(',')
 }
-
-describe('compareOrder', () => {
-    it('compares numbers as numbers', () => {
-        expect(compareOrder(2, 10)).toBeLessThan(0)
-        expect(compareOrder(10, 2)).toBeGreaterThan(0)
-        expect(compareOrder(-1, 0)).toBeLessThan(0)
-        expect(compareOrder(1.5, 1.25)).toBeGreaterThan(0)
-        expect(compareOrder(3, 3)).toBe(0)
-    })
-
-    it('compares numeric text as numbers too', () => {
-        expect(compareOrder('2', '10')).toBeLessThan(0)
-        expect(compareOrder('10', 2)).toBeGreaterThan(0)
-        expect(compareOrder('3', 3)).toBe(0)
-    })
-
-    it('compares as text, by character code, when one side is no number', () => {
-        expect(compareOrder('intro', 'setup')).toBeLessThan(0)
-        expect(compareOrder('setup', 'intro')).toBeGreaterThan(0)
-        expect(compareOrder('intro', 'intro')).toBe(0)
-        expect(compareOrder(1, 'intro')).toBeLessThan(0)
-        // Code units, the same on every machine: capitals before lowercase
-        // letters, `ä` after `z`. A locale-aware comparison says otherwise.
-        expect(compareOrder('Zed', 'alpha')).toBeLessThan(0)
-        expect(compareOrder('ärger', 'zebra')).toBeGreaterThan(0)
-    })
-
-    it('never returns NaN', () => {
-        for (const [a, b] of [['intro', 1], [Infinity, Infinity], [-Infinity, -Infinity], [{}, []], [NaN, NaN], [true, 'x']]) {
-            expect(Number.isNaN(compareOrder(a, b))).toBe(false)
-        }
-        expect(compareOrder(Infinity, Infinity)).toBe(0)
-    })
-})
-
-describe('orderDate', () => {
-    const warned = (meta) => {
-        const warnings = []
-        const date = orderDate({ href: '/blog/a.html', ...meta }, { warn: (message) => warnings.push(message) })
-        return { date: date && date.toISOString(), warnings }
-    }
-
-    it('takes createdAt, as core fills it from the file\'s birth time', () => {
-        expect(warned({ createdAt: new Date('2024-03-01T10:00:00Z') })).toEqual({
-            date: '2024-03-01T10:00:00.000Z',
-            warnings: [],
-        })
-    })
-
-    it.each(['date', 'datePublished', 'published'])('takes %s before createdAt', (key) => {
-        expect(warned({ [key]: '2024-01-05', createdAt: new Date('2024-03-01T10:00:00Z') })).toEqual({
-            date: '2024-01-05T00:00:00.000Z',
-            warnings: [],
-        })
-    })
-
-    it('reads a time without an offset as UTC, whatever the machine\'s time zone', () => {
-        for (const zone of ['UTC', 'America/Los_Angeles', 'Asia/Tokyo']) {
-            vi.stubEnv('TZ', zone)
-
-            expect(warned({ date: '2024-01-01 23:30', createdAt: '2024-01-01 23:30' }).date).toBe('2024-01-01T23:30:00.000Z')
-            expect(warned({ createdAt: '2024-01-01T23:30' }).date).toBe('2024-01-01T23:30:00.000Z')
-            expect(warned({ createdAt: '2024-01-01T23:30:00+02:00' }).date).toBe('2024-01-01T21:30:00.000Z')
-        }
-    })
-
-    it('warns about a date it cannot read and falls back to the next key', () => {
-        expect(warned({ date: '5.1.2024', published: '2024-01-07', createdAt: '5.1.2024' })).toEqual({
-            date: '2024-01-07T00:00:00.000Z',
-            warnings: ['/blog/a.html: ignoring date "5.1.2024", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z'],
-        })
-    })
-
-    // Core copies an authored `date` into `createdAt`: one value, one warning.
-    it('warns once when createdAt is the unreadable date itself', () => {
-        expect(warned({ date: 'March 3, 2024', createdAt: 'March 3, 2024' })).toEqual({
-            date: null,
-            warnings: ['/blog/a.html: ignoring date "March 3, 2024", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z'],
-        })
-    })
-
-    it('warns about a createdAt it cannot read', () => {
-        const expected = (shown) => [
-            `/blog/a.html: ignoring createdAt ${shown}, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z`,
-        ]
-
-        expect(warned({ createdAt: 'not-a-date' })).toEqual({ date: null, warnings: expected('"not-a-date"') })
-        expect(warned({ createdAt: '2024-02-30' })).toEqual({ date: null, warnings: expected('"2024-02-30"') })
-        expect(warned({ createdAt: 1704067200000 })).toEqual({ date: null, warnings: expected('1704067200000') })
-        expect(warned({ createdAt: new Date('x') })).toEqual({ date: null, warnings: expected('an invalid date') })
-    })
-
-    it('has no date, silently, for a page without one', () => {
-        expect(warned({})).toEqual({ date: null, warnings: [] })
-        expect(warned({ createdAt: null, date: '' })).toEqual({ date: null, warnings: [] })
-    })
-})
 
 describe('addPagePagination', () => {
     it('links each page of a directory to the one before and the one after', () => {
@@ -326,22 +229,29 @@ describe('sibling ordering', () => {
         ])
     })
 
-    // `published: true` is a draft flag on some sites. `pageDate` reads the
-    // key as a date, so the flag warns (once per page, when the date
-    // decides) and the page falls back to `createdAt`. README and CHANGELOG
-    // say so.
-    it('warns about a boolean published and orders the page by createdAt', () => {
+    // `published: true` is a draft flag on some sites: it is no date and
+    // no mistake, so the page is ordered by `createdAt` without a word.
+    it('orders a page with a boolean published by createdAt, silently', () => {
         const { titles, warnings } = order([
             dated('late', undefined, '2024-03-01', { published: true }),
             dated('early', undefined, '2024-01-01', { published: false }),
-            // With a `date`, `published` is never read.
             dated('first', undefined, '2023-01-01', { date: '2023-01-01', published: true }),
         ])
 
         expect(titles).toEqual(['first', 'early', 'late'])
-        expect(warnings.sort()).toEqual([
-            '/blog/early.html: ignoring published false, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
-            '/blog/late.html: ignoring published true, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+        expect(warnings).toEqual([])
+    })
+
+    // A `published` that is neither a date nor a flag is still a mistake.
+    it('warns about a published that is text but no date', () => {
+        const { titles, warnings } = order([
+            dated('late', undefined, '2024-03-01', { published: 'yes' }),
+            dated('early', undefined, '2024-01-01'),
+        ])
+
+        expect(titles).toEqual(['early', 'late'])
+        expect(warnings).toEqual([
+            '/blog/late.html: ignoring published "yes", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
         ])
     })
 
@@ -399,21 +309,61 @@ describe('sibling ordering', () => {
             .toEqual(['num', 'text', 'other'])
     })
 
-    // Known, and the same in 2.4.0: numbers compare as numbers ('9' before
-    // '10'), a number and text as text ('10' before '1a', '1a' before '9').
-    // That is a cycle, so the chain follows the order the pages come in. The
-    // README says not to mix the two styles; this pins that nothing claims
-    // more. When the order is made total, this test changes with it.
-    it('depends on the input order when numeric text and other text are mixed', () => {
-        const pages = [dated('ten', '10'), dated('nine', '9'), dated('one-a', '1a')]
-        const orders = new Set(permutations(pages).map((input) => order(input).titles.join(',')))
+    // Bug until 2.4.0: a number and text compared as text, so '9' was
+    // before '10' (numbers), '10' before '1a' and '1a' before '9' (text): a
+    // cycle, and the chain followed the order the files were read in. Every
+    // number now comes before every text.
+    it('gives one order when numeric text and other text are mixed: numbers first', () => {
+        expect(stableOrder([dated('ten', '10'), dated('nine', '9'), dated('one-a', '1a')]))
+            .toEqual(['nine', 'ten', 'one-a'])
+        expect(stableOrder([dated('hash', '#one'), dated('nine', 9), dated('intro', 'intro'), dated('two', '2'), dated('none')]))
+            .toEqual(['two', 'nine', 'hash', 'intro', 'none'])
+    })
 
-        expect(compareOrder('9', '10')).toBeLessThan(0)
-        expect(compareOrder('10', '1a')).toBeLessThan(0)
-        expect(compareOrder('1a', '9')).toBeLessThan(0)
-        expect(orders.size).toBeGreaterThan(1)
-        // Every page is still in every chain, once.
-        for (const titles of orders) expect(titles.split(',').sort()).toEqual(['nine', 'one-a', 'ten'])
+    // `Number()` reads a boolean as 1 or 0, so it sorts with the numbers.
+    it('orders a boolean order value with the numbers, before text', () => {
+        expect(stableOrder([dated('apple', 'apple'), dated('go', 'go'), dated('yes', true), dated('two', 2), dated('no', false)]))
+            .toEqual(['no', 'yes', 'two', 'apple', 'go'])
+    })
+
+    it('orders text values by character code', () => {
+        expect(stableOrder([dated('a', 'alpha'), dated('z', 'Zed'), dated('ae', 'ärger'), dated('zb', 'zebra')]))
+            .toEqual(['z', 'a', 'zb', 'ae'])
+    })
+
+    it('orders negative numbers and fractions by size', () => {
+        expect(stableOrder([dated('half', 1.5), dated('quarter', 1.25), dated('minus', -1), dated('zero', '0')]))
+            .toEqual(['minus', 'zero', 'quarter', 'half'])
+    })
+
+    // An unreadable `createdAt` that is not core's copy of `date` warns,
+    // also when it is a boolean; core's copy of an unreadable `date` warns
+    // once, as `date`.
+    it('warns once per page about a createdAt or a date it cannot read', () => {
+        const { titles, warnings } = order([
+            dated('good', undefined, '2024-01-01'),
+            dated('flag', undefined, true),
+            dated('copy', undefined, 'March 3, 2024', { date: 'March 3, 2024' }),
+            dated('next', undefined, '5.1.2024', { date: '5.1.2024', published: '2024-01-07' }),
+        ])
+
+        expect(titles).toEqual(['good', 'next', 'copy', 'flag'])
+        expect(warnings.sort()).toEqual([
+            '/blog/copy.html: ignoring date "March 3, 2024", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+            '/blog/flag.html: ignoring createdAt true, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+            '/blog/next.html: ignoring date "5.1.2024", expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+        ])
+    })
+
+    it('does not warn through console.warn when no logger is given', () => {
+        const spy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+        try {
+            addPagePagination([dated('a', undefined, 'not-a-date'), dated('b', undefined, 'x')], CONFIG)
+            expect(spy).not.toHaveBeenCalled()
+        } finally {
+            spy.mockRestore()
+        }
     })
 
     // Regression: core writes a page to public/ only if its frontmatter has a

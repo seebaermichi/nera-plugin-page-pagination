@@ -54,7 +54,7 @@
         "node": ">=22.12.0"
     },
     "dependencies": {
-        "@nera-static/plugin-utils": "^1.10.0"
+        "@nera-static/plugin-utils": "^1.11.0"
     },
     "devDependencies": {
         "@nera-static/core": "^4.20.0",

@@ -1,94 +1,34 @@
 // What the plugin writes to every page: `meta.pagePagination`, the previous
 // and the next page of the same directory: pages with an order value first,
-// by that value, then by date, then by href. With order values that are all
-// numbers (or numeric text) or all text, that order is a total one, so it
-// never depends on the order core hands the pages over in, which is the file
-// system's. With numbers and text mixed in one directory it is not (see
-// `compareOrder`), and the chain can then depend on that order.
+// by that value (numbers before text), then by date, then by href. That
+// order is a total one, so it never depends on the order core hands the
+// pages over in, which is the file system's. The rule itself is
+// plugin-utils' (`byValue`, `byOrderDate`), shared with the other plugins
+// that order pages.
 //
 // Runs on Node 20 too: no API newer than that in here.
-import { byDate, pageDate, toDate } from '@nera-static/plugin-utils/dates'
+import { byOrderDate } from '@nera-static/plugin-utils/dates'
 import { isRenderedPage } from '@nera-static/plugin-utils/pages'
-import { byHref, byString } from '@nera-static/plugin-utils/sort'
-
-// `pagination_order: 0` is an order; only a missing or empty key is none.
-const isSet = (value) => value !== undefined && value !== null
-
-/**
- * Compares two order values. Numbers and numeric text (`'10'`) compare as
- * numbers, so 2 comes before 10. When one of the two is no number
- * (`intro`), both compare as text, by character code: subtracting them
- * would be NaN, which leaves `Array.prototype.sort` without an order.
- *
- * Not transitive when the two kinds mix: `'9'` is before `'10'` (numbers),
- * `'10'` before `'1a'` and `'1a'` before `'9'` (text). Within one kind it is.
- *
- * @param {unknown} a
- * @param {unknown} b
- * @returns {number} negative, 0 or positive, for `Array.prototype.sort`
- */
-export function compareOrder(a, b) {
-    const left = Number(a)
-    const right = Number(b)
-
-    if (Number.isNaN(left) || Number.isNaN(right)) return byString(String(a), String(b))
-    return left === right ? 0 : left - right
-}
-
-/**
- * The date a page is ordered by: its published date (`date`,
- * `datePublished`, `published`; see `pageDate`), else `createdAt`, which
- * core fills from the frontmatter or from the file's birth time. Read as
- * UTC when it names no offset, so the order is the same on every machine.
- * A value that is no date warns and is not used.
- *
- * @param {object} meta the page's `meta`
- * @param {{ warn?: (message: string) => void }} [options] where warnings go
- * @returns {Date | null} `null` for a page without a usable date
- */
-export function orderDate(meta, { warn = () => {} } = {}) {
-    const published = pageDate(meta, 'published', { warn })
-    if (published) return published
-
-    const created = toDate(meta.createdAt)
-    // Core copies `date` into `createdAt` when the frontmatter has no
-    // `createdAt`: `pageDate` has warned about that value already.
-    if (!created && isSet(meta.createdAt) && meta.createdAt !== meta.date) {
-        const shown = meta.createdAt instanceof Date ? 'an invalid date' : JSON.stringify(meta.createdAt)
-        warn(
-            `${meta.href}: ignoring createdAt ${shown}, ` +
-                'expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
-        )
-    }
-    return created
-}
+import { byValue } from '@nera-static/plugin-utils/sort'
 
 /**
  * The comparator for the pages of one directory: pages with a value under
- * `orderProperty` first, by that value; then, and among equal values, the
- * older page first, pages without a usable date last; then by href. A
- * page's date is read once, and only when it decides, so a date nothing is
- * ordered by never warns.
+ * `orderProperty` first, by that value (`byValue`: numbers and numeric
+ * text by size, then text by character code; `0` is an order, only a
+ * missing or empty key is none); then, and among equal values, the older
+ * page first, pages without a usable date last; then by href
+ * (`byOrderDate`). A page's date is read once, and only when it decides,
+ * so a date nothing is ordered by never warns.
  *
  * @param {string} orderProperty the frontmatter key that holds the order
  * @param {{ warn?: (message: string) => void }} [options] where warnings go
  * @returns {(a: { meta: object }, b: { meta: object }) => number}
  */
-export function bySiblingOrder(orderProperty, { warn } = {}) {
-    const dates = new Map()
-    const dateOf = (page) => {
-        if (!dates.has(page)) dates.set(page, orderDate(page.meta, { warn }))
-        return dates.get(page)
-    }
-    const byOrderDate = byDate(dateOf)
+export function bySiblingOrder(orderProperty, { warn = () => {} } = {}) {
+    const byOrder = byValue((page) => page.meta[orderProperty])
+    const byPageOrder = byOrderDate({ warn })
 
-    return (a, b) => {
-        const aOrder = a.meta[orderProperty]
-        const bOrder = b.meta[orderProperty]
-
-        if (isSet(aOrder) !== isSet(bOrder)) return isSet(aOrder) ? -1 : 1
-        return (isSet(aOrder) && compareOrder(aOrder, bOrder)) || byOrderDate(a, b) || byHref(a, b)
-    }
+    return (a, b) => byOrder(a, b) || byPageOrder(a, b)
 }
 
 // The pages of each directory, in the order given. A plain loop, not
