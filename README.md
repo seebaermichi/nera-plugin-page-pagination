@@ -229,7 +229,7 @@ Each problem prints one line and the build goes on:
 
 The first two name the page whose frontmatter holds the date. They appear once per page, and only when the plugin needs that page's date to order it: a page alone in its directory, or one whose `pagination_order` no other page of the directory shares, does not warn. The page is then ordered after the dated ones, unless another of its keys holds a date.
 
-A value that is `true` or `false` under `date`, `datePublished` or `published` (the flag `published: true`) is not a mistake and does not warn; any other value that is no date does. An empty key does not warn either.
+A value that is `true` or `false` under `published` or `datePublished` (the flag `published: true`) is not a mistake and does not warn; any other value that is no date does. An empty key does not warn either, nor does `date: false`. `date: true` does: Nera copies it into `createdAt`, so the warning names that key (`ignoring createdAt true`), and the page is ordered after the dated ones.
 
 A `config/page-pagination.yaml` that is no valid YAML stops the build with the parser's message.
 

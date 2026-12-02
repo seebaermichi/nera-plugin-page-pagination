@@ -242,6 +242,23 @@ describe('sibling ordering', () => {
         expect(warnings).toEqual([])
     })
 
+    // Core copies a truthy `date` into `createdAt`, so `date: true` arrives
+    // with `createdAt: true`: the flag under `date` is skipped, the copy is
+    // no date and warns under its own name. A boolean `datePublished` and a
+    // `date: false` (which core does not copy) are silent.
+    it('warns about date: true as createdAt true and orders the page last', () => {
+        const pages = [
+            dated('flag', undefined, true, { date: true }),
+            dated('late', undefined, '2024-03-01', { datePublished: true }),
+            dated('early', undefined, '2024-01-01', { datePublished: false, date: false }),
+        ]
+
+        expect(stableOrder(pages)).toEqual(['early', 'late', 'flag'])
+        expect(order(pages).warnings).toEqual([
+            '/blog/flag.html: ignoring createdAt true, expected a date like 2026-10-01 or 2026-10-01T09:30:00Z',
+        ])
+    })
+
     // A `published` that is neither a date nor a flag is still a mistake.
     it('warns about a published that is text but no date', () => {
         const { titles, warnings } = order([
@@ -318,6 +335,19 @@ describe('sibling ordering', () => {
             .toEqual(['nine', 'ten', 'one-a'])
         expect(stableOrder([dated('hash', '#one'), dated('nine', 9), dated('intro', 'intro'), dated('two', '2'), dated('none')]))
             .toEqual(['two', 'nine', 'hash', 'intro', 'none'])
+    })
+
+    // 2.4.0 compared a number and text with `localeCompare`, where every
+    // punctuation mark and symbol sorts before a digit: `_draft` came
+    // before `2`. Whatever the text starts with, the number is first now.
+    it('orders a number before text that starts with a punctuation mark or symbol', () => {
+        const texts = [' x', '!x', '#x', '-x', '.x', ':x', '=x', '@x', '[x', '_draft', '~x', '★']
+
+        for (const text of texts) {
+            expect(stableOrder([dated('text', text), dated('two', 2)])).toEqual(['two', 'text'])
+        }
+        expect(stableOrder([dated('tilde', '~x'), dated('draft', '_draft'), dated('two', 2), dated('at', '@x'), dated('ten', '10')]))
+            .toEqual(['two', 'ten', 'at', 'draft', 'tilde'])
     })
 
     // `Number()` reads a boolean as 1 or 0, so it sorts with the numbers.
